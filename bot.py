@@ -531,6 +531,32 @@ def facebook_publish(person, region, card_bytes=None):
     return data
 
 
+def facebook_stats():
+    """Охоплення дописів «Хвилини мовчання» на жовтій сторінці за останні 2 дні — лише читання."""
+    token = env("FACEBOOK_PAGE_TOKEN")
+    pt = requests.get(f"{FB_API}/{FB_PAGE}", params={"fields": "access_token", "access_token": token}, timeout=60).json()
+    ptoken = pt.get("access_token") or token
+    since = int((datetime.now(KYIV) - timedelta(days=2)).timestamp())
+    posts = requests.get(f"{FB_API}/{FB_PAGE}/posts", params={
+        "fields": "id,created_time,message,permalink_url,shares,comments.summary(true),reactions.summary(true)",
+        "since": since, "limit": 50, "access_token": ptoken}, timeout=60).json()
+    if "error" in posts:
+        log("Facebook:", posts["error"].get("message"))
+    for p in posts.get("data", []):
+        msg = p.get("message") or ""
+        if "хвилиною мовчання" not in msg:
+            continue
+        name = msg.split("\n\n")[1].split("\n")[0] if "\n\n" in msg else ""
+        stats = {}
+        for m in ("post_impressions_unique", "post_total_media_view_unique", "post_impressions", "post_clicks"):
+            r = requests.get(f"{FB_API}/{p['id']}/insights", params={"metric": m, "access_token": ptoken},
+                             timeout=60).json()
+            stats[m] = r["data"][0]["values"][0]["value"] if r.get("data") else "—"
+        log(f"{p['created_time']} | {name} | реакції {p.get('reactions', {}).get('summary', {}).get('total_count')}"
+            f" | коментарі {p.get('comments', {}).get('summary', {}).get('total_count')}"
+            f" | поширення {(p.get('shares') or {}).get('count', 0)} | {stats}")
+
+
 def facebook_preview(card_bytes=None, person=None, region=None):
     """Превʼю в гілку «Меморіал»: як виглядатиме допис для Facebook (сьогоднішня людина). На Facebook нічого не йде."""
     pending = load(PENDING_FILE, {})
@@ -988,6 +1014,8 @@ def main():
         edit(mode)
     elif mode == "fixpost":
         fix_post(env("MESSAGE_ID"))
+    elif mode == "fbstats":
+        facebook_stats()
     elif mode == "fbpreview":
         facebook_preview()
     elif mode == "whostarted":
