@@ -624,6 +624,15 @@
    "date": "2026-11-30",
    "url": "https://memorial.ua/obituaries/civilians/bezruchko-oleksandr-7734",
    "channel": "@acmc_ua"
+  },
+  {
+   "id": "8338",
+   "name": "Едуард Двухіменний",
+   "cat": "militaries",
+   "region": "luhansk",
+   "date": "2026-12-01",
+   "url": "https://memorial.ua/obituaries/militaries/dvuhimennyi-eduard-8338",
+   "channel": "@acmc_ua"
   }
  ],
  "postponed": {
@@ -637,6 +646,7 @@
   "4877": "2026-11-20",
   "12418": "2026-11-22",
   "7224": "2026-11-27",
-  "3903": "2026-11-27"
+  "3903": "2026-11-27",
+  "5613": "2026-12-01"
  }
 }
