@@ -39,9 +39,21 @@ for pid, bg in jobs:
     log.append(f"{pid} start")
     signal.signal(signal.SIGALRM, lambda *a: (_ for _ in ()).throw(TimeoutError()))
     signal.alarm(300)
-    nc = pid.endswith("!"); pid = pid.rstrip("!")
+    nc = pid.endswith("!"); dbg = pid.endswith("?"); pid = pid.rstrip("!?")   # ID? — маски моделей окремо
     p = memorial.parse_person(memorial.fetch(people[pid]["url"]), people[pid]["url"], people[pid]["cat"])
     region = "luhansk" if "Луган" in json.dumps(people[pid], ensure_ascii=False) else "donetsk"
+    if dbg:
+        from rembg import remove, new_session
+        import requests as _rq
+        ph = card.upscale(Image.open(io.BytesIO(_rq.get(p.photo, timeout=60).content)).convert("RGB"))
+        def show(mask):
+            bg = Image.new("RGB", ph.size, (255, 0, 255)); bg.paste(ph, (0, 0), mask); return bg.resize((720, int(720 * ph.height / ph.width))).crop((0, 0, 720, 720))
+        for m in ("birefnet-portrait", "u2net_human_seg"):
+            tiles.append(show(remove(ph.convert("RGB"), session=new_session(m)).getchannel("A")))
+        cp = card.cut_person(ph)
+        tiles.append(show(cp.getchannel("A")) if cp is not None else Image.new("RGB", (720, 720), (90, 90, 90)))
+        signal.alarm(0)
+        continue
     try:
         nocut = nc
         tiles.append(Image.open(io.BytesIO(bot.make_card(p, region, nocut=nocut, contour=contour, erase=erase))).resize((720, 720)))
