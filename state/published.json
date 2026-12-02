@@ -633,6 +633,15 @@
    "date": "2026-12-01",
    "url": "https://memorial.ua/obituaries/militaries/dvuhimennyi-eduard-8338",
    "channel": "@acmc_ua"
+  },
+  {
+   "id": "3111",
+   "name": "Олександр Маслов",
+   "cat": "civilians",
+   "region": "donetsk",
+   "date": "2026-12-02",
+   "url": "https://memorial.ua/obituaries/civilians/maslov-oleksandr-3111",
+   "channel": "@acmc_ua"
   }
  ],
  "postponed": {
@@ -647,6 +656,7 @@
   "12418": "2026-11-22",
   "7224": "2026-11-27",
   "3903": "2026-11-27",
-  "5613": "2026-12-01"
+  "5613": "2026-12-01",
+  "7633": "2026-12-02"
  }
 }
