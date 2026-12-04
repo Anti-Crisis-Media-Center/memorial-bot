@@ -65,6 +65,7 @@ jobs:
           PUBLISH_TO_CHANNEL: ${{ vars.PUBLISH_TO_CHANNEL }}
           FB_PAGE_ID: ${{ vars.FB_PAGE_ID }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          HC_PING_KEY: ${{ secrets.HC_PING_KEY }}   # Healthchecks.io – сигнал «я живий» (4.12.2026)
           FACEBOOK_PAGE_TOKEN: ${{ secrets.FACEBOOK_PAGE_TOKEN }}   # ключ системного користувача Meta (як у DeepState), 19.11
           U2NET_HOME: /home/runner/.u2net
           MESSAGE_ID: ${{ inputs.message_id }}

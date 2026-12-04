@@ -985,6 +985,19 @@ def check_channel():
         review_send(f"⚠️ Не вдалося перевірити канал {ch}: {e}")
 
 
+def hc_ping(slug):
+    """Сигнал «я живий» у Healthchecks.io (4.12.2026, запобіжник без ШІ): якщо сигналу немає вчасно,
+    Юлі приходить тривога в Telegram. Ключ – секрет HC_PING_KEY; без нього чи при збої – тихо пропускаємо."""
+    key = os.getenv("HC_PING_KEY", "").strip()
+    if not key:
+        return
+    try:
+        requests.get(f"https://hc-ping.com/{key}/{slug}", timeout=15)
+        log("Healthchecks: сигнал", slug)
+    except Exception as e:  # noqa: BLE001
+        log("Healthchecks: сигнал не пішов", e)
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "auto"
     if mode == "index":
@@ -1004,6 +1017,12 @@ def main():
         publish(pending)
     elif mode == "auto":
         auto()
+        # Healthchecks: чернетка є – «memorial-draft»; допис вийшов або редакторка скасувала – «memorial»
+        p = load(PENDING_FILE, {})
+        if p.get("date") == datetime.now(KYIV).date().isoformat():
+            hc_ping("memorial-draft")
+            if p.get("published"):
+                hc_ping("memorial")
     elif mode == "buttons":
         # тест кнопок: свіжа чернетка з кнопками, слухаємо 45 хвилин
         prepare(datetime.now(KYIV).date())
