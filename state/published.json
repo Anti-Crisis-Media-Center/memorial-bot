@@ -651,6 +651,15 @@
    "date": "2026-12-03",
    "url": "https://memorial.ua/obituaries/militaries/hranovskyi-volodymyr-2805",
    "channel": "@acmc_ua"
+  },
+  {
+   "id": "1475",
+   "name": "Валентина Музиченко",
+   "cat": "civilians",
+   "region": "luhansk",
+   "date": "2026-12-04",
+   "url": "https://memorial.ua/obituaries/civilians/muzychenko-valentyna-1475",
+   "channel": "@acmc_ua"
   }
  ],
  "postponed": {
@@ -666,6 +675,7 @@
   "7224": "2026-11-27",
   "3903": "2026-11-27",
   "5613": "2026-12-01",
-  "7633": "2026-12-02"
+  "7633": "2026-12-02",
+  "5813": "2026-12-04"
  }
 }
