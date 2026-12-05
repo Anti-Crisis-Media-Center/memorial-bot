@@ -485,7 +485,7 @@ def make_card(photo: Image.Image, *, category, name, subtitle, city, years, cred
         bottom = oy + photo.height * scale
         target = H if paper else H - 31        # на папері людина стоїть на самому низу картки
         if bottom < target:
-            max_shift = int((_knob("CARD_MAXDOWN", 0.74) if paper else 0.60) * H - (oy + fcy * scale))
+            max_shift = int((_knob("CARD_MAXDOWN", 0.62) if paper else 0.60) * H - (oy + fcy * scale))
             oy += max(0, min(int(target - bottom), max_shift))
             floated = oy + photo.height * scale < target - 4
     else:                                                  # обличчя не знайдено — як раніше
@@ -567,12 +567,12 @@ def make_card(photo: Image.Image, *, category, name, subtitle, city, years, cred
             fl = (fx - fw * 0.55) * scale                          # трохи лівіше обличчя
             fr = size[0] - (fx + fw * 1.55) * scale                # трохи правіше обличчя
             if alpha.crop((0, 0, 10, size[1])).getextrema()[1] > 60 and fl > 60:
-                left_f = max(edge, min(0.45, fl * 0.85 / size[0]) * _knob("CARD_SIDEFADE", 1.0))
+                left_f = max(edge, min(0.45, fl * 0.85 / size[0]) * _knob("CARD_SIDEFADE", 0.6))
             if right_in and alpha.crop((size[0] - 10, 0, size[0], size[1])).getextrema()[1] > 60 and fr > 60:
-                right_f = max(edge, min(0.45, fr * 0.85 / size[0]) * _knob("CARD_SIDEFADE", 1.0))
+                right_f = max(edge, min(0.45, fr * 0.85 / size[0]) * _knob("CARD_SIDEFADE", 0.6))
         alpha = ImageChops.multiply(alpha, fade_mask(size, left=left_f, top=(35 / size[1]) if top_cut else 0,
                                                      right=right_f,
-                                                     bottom=_knob("CARD_BOTTOMFADE", 0) if floated else 0))
+                                                     bottom=_knob("CARD_BOTTOMFADE", 0.14) if floated else 0))
     elif cut is not None:
         alpha = cut.getchannel("A").resize(size, Image.LANCZOS)
         alpha = alpha.filter(ImageFilter.MinFilter(5)).filter(ImageFilter.GaussianBlur(8))

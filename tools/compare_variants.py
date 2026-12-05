@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 import bot, card, memorial
 
 VARIANTS = [
-    ("Зараз", {}),
+    ("Зараз", {}),   # з 05.12: Гоман/Ткаченко – колишній «Варіант 2» став типовим
     ("Варіант 1", {"CARD_FACECAP": "0.46", "CARD_SIDEFADE": "0.4"}),
     ("Варіант 2", {"CARD_MAXDOWN": "0.62", "CARD_BOTTOMFADE": "0.14", "CARD_SIDEFADE": "0.6"}),
 ]
