@@ -5,6 +5,7 @@
 фото людини, ім'я, професія чи підрозділ, місто, роки життя, свічка й логотип.
 """
 import io
+import os
 from pathlib import Path
 
 import requests
@@ -67,6 +68,12 @@ def gradient(size, top, bottom):
         t = y / (size[1] - 1)
         g.putpixel((0, y), tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3)))
     return g.resize(size)
+
+
+def _knob(name, default):
+    """Налаштування для порівняльних тестів (card-compare). Без змінної — як зараз."""
+    v = os.environ.get(name)
+    return float(v) if v else default
 
 
 def fade_mask(size, left=0.35, top=0.25, right=0.10, bottom=0.18):
@@ -461,6 +468,7 @@ def make_card(photo: Image.Image, *, category, name, subtitle, city, years, cred
     gray = ImageOps.autocontrast(ImageOps.grayscale(photo), cutoff=1)
     duo = ImageOps.colorize(gray, black=PHOTO_DARK, white=PHOTO_LIGHT, mid=PHOTO_MID)
     face = find_face(photo)
+    floated = False
     if face is not None:
         fx, fy, fw, fh = face
         fcy = fy + fh / 2
@@ -469,7 +477,7 @@ def make_card(photo: Image.Image, *, category, name, subtitle, city, years, cred
         # але обличчя не більше 32% висоти картки
         scale = max(scale, (1 - FACE_CY) * H / max(1, photo.height - fcy))
         paper = bool(BACKGROUNDS.get(category))
-        scale = min(scale, (0.38 if paper else 0.32) * H / fh, 2.4 * H / photo.height)
+        scale = min(scale, (_knob("CARD_FACECAP", 0.38) if paper else 0.32) * H / fh, 2.4 * H / photo.height)
         ox = int(FACE_CX * W - (fx + fw / 2) * scale)
         oy = int(FACE_CY * H - (fy + fh / 2) * scale)
         # фото по плечі, яке не дістає до низу: опускаємо його (обличчя не нижче 60% висоти),
@@ -477,9 +485,11 @@ def make_card(photo: Image.Image, *, category, name, subtitle, city, years, cred
         bottom = oy + photo.height * scale
         target = H if paper else H - 31        # на папері людина стоїть на самому низу картки
         if bottom < target:
-            max_shift = int((0.74 if paper else 0.60) * H - (oy + fcy * scale))
+            max_shift = int((_knob("CARD_MAXDOWN", 0.74) if paper else 0.60) * H - (oy + fcy * scale))
             oy += max(0, min(int(target - bottom), max_shift))
+            floated = oy + photo.height * scale < target - 4
     else:                                                  # обличчя не знайдено — як раніше
+        floated = False
         scale = 0.80 * H / photo.height
         ox = W - int(photo.width * scale * 0.90)
         oy = H - int(photo.height * scale)
@@ -557,11 +567,12 @@ def make_card(photo: Image.Image, *, category, name, subtitle, city, years, cred
             fl = (fx - fw * 0.55) * scale                          # трохи лівіше обличчя
             fr = size[0] - (fx + fw * 1.55) * scale                # трохи правіше обличчя
             if alpha.crop((0, 0, 10, size[1])).getextrema()[1] > 60 and fl > 60:
-                left_f = max(edge, min(0.45, fl * 0.85 / size[0]))
+                left_f = max(edge, min(0.45, fl * 0.85 / size[0]) * _knob("CARD_SIDEFADE", 1.0))
             if right_in and alpha.crop((size[0] - 10, 0, size[0], size[1])).getextrema()[1] > 60 and fr > 60:
-                right_f = max(edge, min(0.45, fr * 0.85 / size[0]))
+                right_f = max(edge, min(0.45, fr * 0.85 / size[0]) * _knob("CARD_SIDEFADE", 1.0))
         alpha = ImageChops.multiply(alpha, fade_mask(size, left=left_f, top=(35 / size[1]) if top_cut else 0,
-                                                     right=right_f, bottom=0))
+                                                     right=right_f,
+                                                     bottom=_knob("CARD_BOTTOMFADE", 0) if floated else 0))
     elif cut is not None:
         alpha = cut.getchannel("A").resize(size, Image.LANCZOS)
         alpha = alpha.filter(ImageFilter.MinFilter(5)).filter(ImageFilter.GaussianBlur(8))

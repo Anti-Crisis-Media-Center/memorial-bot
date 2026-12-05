@@ -17,8 +17,12 @@ jobs:
       - run: pip install -r requirements.txt
       - if: inputs.ids == ''
         run: python tools/compare_cutout.py "${{ inputs.url }}" ${{ inputs.models }}
-      - if: inputs.ids != ''
+      - if: inputs.ids != '' && !startsWith(inputs.ids, 'cmp')
         run: python tools/preview_card.py ${{ inputs.ids }} || true
+        env:
+          U2NET_HOME: /home/runner/.u2net
+      - if: startsWith(inputs.ids, 'cmp')
+        run: python tools/compare_variants.py ${{ inputs.ids }} || true
         env:
           U2NET_HOME: /home/runner/.u2net
       - run: |
