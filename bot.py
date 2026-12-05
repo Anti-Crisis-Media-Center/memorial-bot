@@ -896,6 +896,7 @@ def auto():
             log("Запізно для звичайного графіка — чернетка без автопублікації")
             prepare(today)
             sync_state(push=True, msg="Чернетка (запізніла)")
+            hc_ping("memorial-draft")   # 5.12: сигнал одразу, як чернетка готова, а не після 9:00
             review_send("⏰ Чернетка підготувалася із запізненням, тому сама не вийде. "
                         "Якщо все добре — натисни «✅ Опублікувати зараз» протягом 40 хв.")
             listen(datetime.now(KYIV) + timedelta(minutes=40))
@@ -904,6 +905,8 @@ def auto():
         prepare(today)
         sync_state(push=True, msg=f"Чернетка {today}")
         pending = load(PENDING_FILE, {})
+    if pending.get("date") == today.isoformat():
+        hc_ping("memorial-draft")       # 5.12: «чернетка є» – до 8:00, а не після публікації (була хибна тривога о 8:00)
 
     if datetime.now(KYIV) < nine:
         log(f"До 9:00 {int((nine - datetime.now(KYIV)).total_seconds() // 60)} хв — слухаю кнопки")
