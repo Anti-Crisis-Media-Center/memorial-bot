@@ -1,0 +1,8 @@
+1393 start
+  upscale: 8.1 s
+  cut_person: 82.4 s
+1393: 94 s
+9501 start
+  upscale: 7.0 s
+  cut_person: 33.5 s
+9501: 45 s
