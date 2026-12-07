@@ -678,6 +678,15 @@
    "date": "2026-12-06",
    "url": "https://memorial.ua/obituaries/civilians/suprunova-liudmyla-11541",
    "channel": "@acmc_ua"
+  },
+  {
+   "id": "12875",
+   "name": "Олег Білоногий",
+   "cat": "militaries",
+   "region": "donetsk",
+   "date": "2026-12-07",
+   "url": "https://memorial.ua/obituaries/militaries/bilonohyi-oleh-12875",
+   "channel": "@acmc_ua"
   }
  ],
  "postponed": {
@@ -697,6 +706,10 @@
   "5813": "2026-12-04",
   "8855": "2026-12-05",
   "1393": "2026-12-05",
-  "9501": "2026-12-05"
+  "9501": "2026-12-05",
+  "13535": "2026-12-07",
+  "6383": "2026-12-07",
+  "11281": "2026-12-07",
+  "8258": "2026-12-07"
  }
 }
