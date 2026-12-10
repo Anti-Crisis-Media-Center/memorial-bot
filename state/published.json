@@ -705,6 +705,15 @@
    "date": "2026-12-09",
    "url": "https://memorial.ua/obituaries/civilians/bohush-ivan-13141",
    "channel": "@acmc_ua"
+  },
+  {
+   "id": "9224",
+   "name": "Микита Радченко",
+   "cat": "militaries",
+   "region": "donetsk",
+   "date": "2026-12-10",
+   "url": "https://memorial.ua/obituaries/militaries/radchenko-mykyta-9224",
+   "channel": "@acmc_ua"
   }
  ],
  "postponed": {
@@ -728,6 +737,7 @@
   "13535": "2026-12-07",
   "6383": "2026-12-07",
   "11281": "2026-12-07",
-  "8258": "2026-12-07"
+  "8258": "2026-12-07",
+  "5134": "2026-12-10"
  }
 }
