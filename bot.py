@@ -895,6 +895,7 @@ def publish(pending):
         pending["tg_msg"] = {"message_id": tg_msg.get("message_id")} if isinstance(tg_msg, dict) else None
         save(PENDING_FILE, pending)
         sync_state(push=True, msg=f"Telegram опубліковано {pending['date']}")
+        hc_ping("memorial")   # 14.12: «вийшло» – одразу після Telegram, а не після спроб FB до 9:45 (тривога о 9:20)
         close_buttons("✅ «Хвилина мовчання» вийшла в Telegram. Кнопки під чернеткою більше не працюють.\n"
                       "Якщо в дописі треба щось виправити – напиши Юлії Володченко.")
 
