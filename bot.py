@@ -531,6 +531,65 @@ def facebook_publish(person, region, card_bytes=None):
     return data
 
 
+FB_RETRY_UNTIL = (9, 45)   # 14.12 (Юля): збій Meta – бот пробує сам до 9:45, далі вручну новинар до 10:00
+FB_RETRY_EVERY = 300       # секунд між спробами
+
+
+def facebook_existing(person):
+    """Чи вже є на жовтій сьогоднішній допис про цю людину. Meta інколи відповідає помилкою,
+    а допис усе одно створює – тоді повторна спроба дала б дубль (14.12)."""
+    token = env("FACEBOOK_PAGE_TOKEN")
+    pt = requests.get(f"{FB_API}/{FB_PAGE}", params={"fields": "access_token", "access_token": token},
+                      timeout=60).json()
+    ptoken = pt.get("access_token") or token
+    since = int((datetime.now(KYIV) - timedelta(hours=6)).timestamp())
+    posts = requests.get(f"{FB_API}/{FB_PAGE}/posts", params={
+        "fields": "id,message", "since": since, "limit": 25, "access_token": ptoken}, timeout=60).json()
+    if "error" in posts:
+        raise RuntimeError(f"Facebook (перевірка): {posts['error'].get('message')}")
+    for p in posts.get("data", []):
+        msg = p.get("message") or ""
+        if "хвилиною мовчання" in msg and person.name in msg:
+            return {"post_id": p["id"]}
+    return None
+
+
+def facebook_publish_retry(person, region, card_bytes, check_first=False):
+    """Жовта FB зі спробами до 9:45 (рішення Юлі 14.12). Перша невдача – попередження «бот пробує сам,
+    нічого не роби»; о 9:45 – здається: картка й текст новинарям для ручної публікації до 10:00.
+    Перед кожною повторною спробою перевіряє, чи допис уже вийшов. Повертає відповідь FB або кидає помилку."""
+    deadline = datetime.now(KYIV).replace(hour=FB_RETRY_UNTIL[0], minute=FB_RETRY_UNTIL[1],
+                                          second=0, microsecond=0)
+    tries, warned, last = 0, False, None
+    while True:
+        tries += 1
+        try:
+            if tries > 1 or check_first:
+                found = facebook_existing(person)
+                if found:
+                    log("Facebook: допис уже є (попередня спроба таки спрацювала) – не повторюю")
+                    return found
+            return facebook_publish(person, region, card_bytes)
+        except Exception as e:  # noqa: BLE001
+            last = e
+            log(f"Facebook, спроба {tries}: {e}")
+        more = datetime.now(KYIV) + timedelta(seconds=FB_RETRY_EVERY) <= deadline
+        if more and not warned:
+            review_send(f"⚠️ Facebook (жовта): «Хвилина мовчання» поки не вийшла ({last}). У Telegram усе гаразд.\n"
+                        f"Бот пробує сам кожні 5 хв до {deadline:%H:%M} – поки НІЧОГО не роби, інакше буде дубль. "
+                        f"Якщо не вийде – о {deadline:%H:%M} надішлю картку й текст для ручної публікації.")
+            warned = True
+        if not more:
+            break
+        time.sleep(FB_RETRY_EVERY)
+    review_send(f"⛔ Facebook (жовта): «Хвилина мовчання» так і не вийшла (спроб: {tries}, остання помилка: {last}).\n"
+                "Хто сьогодні на новинах – опублікуй вручну на жовтій до 10:00: картка й текст нижче, "
+                "посилання на історію – першим коментарем. Після 10:00 – не публікуємо.", card_bytes)
+    review_send(build_post(person, region, html_mode=False, network="facebook"))
+    review_send(f"Перший коментар: {facebook_comment_text(person)}")
+    raise last
+
+
 def facebook_stats():
     """Охоплення дописів «Хвилини мовчання» на жовтій сторінці за останні 2 дні — лише читання."""
     token = env("FACEBOOK_PAGE_TOKEN")
@@ -813,17 +872,31 @@ def publish(pending):
     card_bytes = make_card(person, region, nocut=pending.get("nocut", False),
                            contour=pending.get("contour"), erase=pending.get("erase"))
     # публікує «меморіальний» бот; якщо його ще не додали в чат — старий бот
-    try:
+    rerun = bool(pending.get("tg_done"))
+    if rerun:
+        # 14.12: Telegram уже вийшов, а запуск упав на спробах Facebook – Telegram не повторюємо
+        log("Telegram уже опубліковано цим ранком – пропускаю")
+        tg_msg = pending.get("tg_msg")
+    else:
+      try:
         # зі звуком: о 9:00 сповіщення нагадує зупинитися на хвилину мовчання
         tg_msg = tg_send(target, build_post(person, region), card_bytes, silent=False, token=review_token())
-    except RuntimeError as e:
+      except RuntimeError as e:
         if env("MEMORIAL_BOT_TOKEN") and ("chat not found" in str(e) or "Forbidden" in str(e)
                                           or "not enough rights" in str(e)):
             log("Новий бот не має доступу до чату — публікує старий:", e)
             tg_msg = tg_send(target, build_post(person, region), card_bytes, silent=False)
         else:
             raise
-    log("Telegram: опубліковано в", "канал" if to_channel else "чат перевірки (тестовий режим)")
+      log("Telegram: опубліковано в", "канал" if to_channel else "чат перевірки (тестовий режим)")
+      if to_channel:
+        # 14.12: спроби Facebook тепер до 9:45 – фіксуємо Telegram одразу, щоб перезапуск його не дублював
+        pending["tg_done"] = True
+        pending["tg_msg"] = {"message_id": tg_msg.get("message_id")} if isinstance(tg_msg, dict) else None
+        save(PENDING_FILE, pending)
+        sync_state(push=True, msg=f"Telegram опубліковано {pending['date']}")
+        close_buttons("✅ «Хвилина мовчання» вийшла в Telegram. Кнопки під чернеткою більше не працюють.\n"
+                      "Якщо в дописі треба щось виправити – напиши Юлії Володченко.")
 
     report = []   # звіт для гілки «Меморіал» Суперчату (рішення Юлі 25.11.2026)
     ch = str(env("CHANNEL_ID") or "")
@@ -832,15 +905,14 @@ def publish(pending):
                   else "• Telegram: опубліковано")
     if to_channel and date.fromisoformat(pending["date"]) >= FB_START:
         try:
-            fb = facebook_publish(person, region, card_bytes)
+            fb = facebook_publish_retry(person, region, card_bytes, check_first=rerun)
             if fb:
                 log("Facebook: опубліковано на жовтій сторінці")
                 pid = fb.get("post_id") or fb.get("id")
                 report.append(f"• Facebook (жовта сторінка): https://www.facebook.com/{pid}")
         except Exception as e:
             log("Facebook не вдалося:", e)
-            review_send(f"⚠️ Facebook: допис не вийшов ({e}). У Telegram усе гаразд.")
-            report.append("• Facebook (жовта сторінка): ⚠️ не вийшов – Юля вже знає")
+            report.append("• Facebook (жовта сторінка): ⚠️ не вийшов до 9:45 – передано новинарям")
     if to_channel:
         try:
             tg("sendMessage", _token=review_token(), chat_id=TEST_GROUP_ID, message_thread_id=TEST_THREAD,
@@ -920,8 +992,9 @@ def auto():
         return
     publish(pending)
     sync_state(push=True, msg=f"Опубліковано {today}")
-    close_buttons("✅ «Хвилина мовчання» вийшла о 9:00. Кнопки під чернеткою більше не працюють.\n"
-                  "Якщо в дописі треба щось виправити – напиши Юлії Володченко.")
+    if not pending.get("tg_done"):      # у канал – кнопки вже прибрано одразу після Telegram (14.12)
+      close_buttons("✅ «Хвилина мовчання» вийшла о 9:00. Кнопки під чернеткою більше не працюють.\n"
+                    "Якщо в дописі треба щось виправити – напиши Юлії Володченко.")
 
 
 def link_preview_demo(pid="9934"):
@@ -1055,4 +1128,15 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:  # noqa: BLE001
+        # 14.12 (Юля): раніше збій під час публікації падав мовчки – тепер тривога тобі й новинарям
+        log("ПОМИЛКА:", e)
+        try:
+            review_send(f"🚨 «Хвилина мовчання»: збій бота ({str(e)[:300]}).\n"
+                        "Перевір канал @acmc_ua. Якщо допису немає і ще до 10:00 – GitHub → Actions → "
+                        "«Хвилина мовчання» → Run workflow → mode: now → Run workflow.")
+        except Exception as e2:  # noqa: BLE001
+            log("Тривогу не надіслано:", e2)
+        raise
