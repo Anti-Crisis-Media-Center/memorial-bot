@@ -505,6 +505,36 @@ def facebook_comment_text(person):
     return f"Історія на платформі пам'яті «Меморіал»: {person.url}"   # без імені — щоб не відмінювати
 
 
+class FBError(RuntimeError):
+    """Помилка Facebook з ознакою «тимчасова» (14.12): тимчасові – повторюємо до 9:45,
+    постійні (ключ, доступ, параметри) – одразу передаємо людям, бо повтори не допоможуть."""
+    def __init__(self, msg, transient):
+        super().__init__(msg)
+        self.transient = transient
+
+
+FB_TRANSIENT_CODES = {1, 2, 4, 17, 32, 341, 613}   # невідома помилка, сервіс недоступний, ліміти запитів
+
+
+def fb_error(err, where="Facebook"):
+    code = err.get("code")
+    msg = err.get("message") or ""
+    transient = bool(err.get("is_transient")) or code in FB_TRANSIENT_CODES or "retry" in msg.lower() \
+        or "temporar" in msg.lower()
+    return FBError(f"{where}: {msg} (код {code})", transient)
+
+
+def fb_json(resp, where="Facebook"):
+    """Відповідь Graph API → dict; збій сервера (5xx, не JSON) – тимчасова помилка."""
+    try:
+        data = resp.json()
+    except ValueError:
+        raise FBError(f"{where}: відповідь сервера {resp.status_code}", resp.status_code >= 500)
+    if isinstance(data, dict) and "error" in data:
+        raise fb_error(data["error"], where)
+    return data
+
+
 def facebook_publish(person, region, card_bytes=None):
     """Жовта сторінка: картка як фото + текст без посилань; посилання на історію — першим коментарем."""
     token = env("FACEBOOK_PAGE_TOKEN")
@@ -516,14 +546,15 @@ def facebook_publish(person, region, card_bytes=None):
     ptoken = pt.get("access_token") or token
     text = build_post(person, region, html_mode=False, network="facebook")
     card_bytes = card_bytes or make_card(person, region)
-    data = requests.post(f"{FB_API}/{FB_PAGE}/photos", data={"caption": text, "access_token": ptoken},
-                         files={"source": ("card.jpg", card_bytes, "image/jpeg")}, timeout=180).json()
-    if "error" in data:
-        raise RuntimeError(f"Facebook: {data['error'].get('message')}")
+    data = fb_json(requests.post(f"{FB_API}/{FB_PAGE}/photos", data={"caption": text, "access_token": ptoken},
+                                 files={"source": ("card.jpg", card_bytes, "image/jpeg")}, timeout=180))
     post_id = data.get("post_id") or data.get("id")
     time.sleep(5)
-    c = requests.post(f"{FB_API}/{post_id}/comments",
-                      data={"message": facebook_comment_text(person), "access_token": ptoken}, timeout=60).json()
+    try:
+        c = requests.post(f"{FB_API}/{post_id}/comments",
+                          data={"message": facebook_comment_text(person), "access_token": ptoken}, timeout=60).json()
+    except Exception as e:  # noqa: BLE001 – допис уже є; через коментар повторювати не можна (був би дубль)
+        c = {"error": {"message": str(e)}}
     if "error" in c:
         log("Facebook: допис є, але коментар з посиланням не додався:", c["error"].get("message"))
         review_send(f"⚠️ Facebook: допис вийшов, але перший коментар не додався. "
@@ -543,10 +574,9 @@ def facebook_existing(person):
                       timeout=60).json()
     ptoken = pt.get("access_token") or token
     since = int((datetime.now(KYIV) - timedelta(hours=6)).timestamp())
-    posts = requests.get(f"{FB_API}/{FB_PAGE}/posts", params={
-        "fields": "id,message", "since": since, "limit": 25, "access_token": ptoken}, timeout=60).json()
-    if "error" in posts:
-        raise RuntimeError(f"Facebook (перевірка): {posts['error'].get('message')}")
+    posts = fb_json(requests.get(f"{FB_API}/{FB_PAGE}/posts", params={
+        "fields": "id,message", "since": since, "limit": 25, "access_token": ptoken}, timeout=60),
+        "Facebook (перевірка)")
     for p in posts.get("data", []):
         msg = p.get("message") or ""
         if "хвилиною мовчання" in msg and person.name in msg:
@@ -573,7 +603,9 @@ def facebook_publish_retry(person, region, card_bytes, check_first=False):
         except Exception as e:  # noqa: BLE001
             last = e
             log(f"Facebook, спроба {tries}: {e}")
-        more = datetime.now(KYIV) + timedelta(seconds=FB_RETRY_EVERY) <= deadline
+        # обрив зв'язку чи тайм-аут – тимчасово; помилка ключа/доступу – повтори не допоможуть (14.12)
+        transient = getattr(last, "transient", isinstance(last, requests.RequestException))
+        more = transient and datetime.now(KYIV) + timedelta(seconds=FB_RETRY_EVERY) <= deadline
         if more and not warned:
             review_send(f"⚠️ Facebook (жовта): «Хвилина мовчання» поки не вийшла ({last}). У Telegram усе гаразд.\n"
                         f"Бот пробує сам кожні 5 хв до {deadline:%H:%M} – поки НІЧОГО не роби, інакше буде дубль. "
@@ -582,7 +614,9 @@ def facebook_publish_retry(person, region, card_bytes, check_first=False):
         if not more:
             break
         time.sleep(FB_RETRY_EVERY)
-    review_send(f"⛔ Facebook (жовта): «Хвилина мовчання» так і не вийшла (спроб: {tries}, остання помилка: {last}).\n"
+    why = (f"спроб: {tries}, остання помилка: {last}" if getattr(last, "transient", True)
+           else f"{last} – це не тимчасовий збій (ключ, доступ чи налаштування), повтори не допоможуть; Юлі – розібратися")
+    review_send(f"⛔ Facebook (жовта): «Хвилина мовчання» не вийшла ({why}).\n"
                 "Хто сьогодні на новинах – опублікуй вручну на жовтій до 10:00: картка й текст нижче, "
                 "посилання на історію – першим коментарем. Після 10:00 – не публікуємо.", card_bytes)
     review_send(build_post(person, region, html_mode=False, network="facebook"))
@@ -1118,6 +1152,15 @@ def main():
         who_started()
     elif mode == "fbcheck":
         facebook_check()
+    elif mode == "fbfind":
+        # 14.12: перевірка без публікацій – чи бачить бот сьогоднішній допис «Хвилини мовчання» на жовтій
+        p = load(PENDING_FILE, {})
+        person = memorial.Person(**p["person"])
+        found = facebook_existing(person)
+        msg = (f"🔎 Перевірка (нічого не публікує): допис про {person.name} на жовтій "
+               + (f"ЗНАЙДЕНО – https://www.facebook.com/{found['post_id']}" if found else "НЕ знайдено"))
+        log(msg)
+        tg("sendMessage", _token=review_token(), chat_id=env("REVIEW_CHAT_ID"), text=msg)
     elif mode == "fbmention":
         facebook_mention_test()
     elif mode == "checkchannel":
