@@ -68,5 +68,9 @@
  },
  "region": "luhansk",
  "preview_ts": 1797309205,
- "published": false
+ "published": false,
+ "tg_done": true,
+ "tg_msg": {
+  "message_id": 6992
+ }
 }
