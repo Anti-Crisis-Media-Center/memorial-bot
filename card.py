@@ -470,7 +470,9 @@ def decontaminate_edge(duo, alpha):
 
 
 def make_card(photo: Image.Image, *, category, name, subtitle, city, years, credit=True, nocut=False,
-              contour=None, erase=None) -> bytes:
+              contour=None, erase=None, silhouette=None) -> bytes:
+    """silhouette: None – звичайне фото; "line" – тонка світла лінія по контуру силуету;
+    "glow" – напівпрозорий силует зі світінням по контуру (16.12, тест)."""
     accent = ACCENT.get(category, ACCENT["civilians"])
     card = background(category)
 
@@ -614,7 +616,21 @@ def make_card(photo: Image.Image, *, category, name, subtitle, city, years, cred
     ramp = ramp.point(lambda v: 0 if v < 100 else min(255, int((v - 100) * 255 / 70)))
     if on_paper:
         ramp = Image.new("L", (W, H), 255)      # людина ціла, текст лягає поверх
-    card.paste(layer, (0, 0), ImageChops.multiply(mask, ramp))
+    pmask = ImageChops.multiply(mask, ramp)
+    if silhouette == "glow":
+        card.paste(layer, (0, 0), pmask.point(lambda v: int(v * 0.28)))
+    else:
+        card.paste(layer, (0, 0), pmask)
+    if silhouette:
+        hard = pmask.point(lambda v: 255 if v > 110 else 0)
+        edge = ImageChops.subtract(hard.filter(ImageFilter.MaxFilter(5)), hard.filter(ImageFilter.MinFilter(3)))
+        edge = edge.filter(ImageFilter.GaussianBlur(0.8))
+        if silhouette == "glow":
+            glow = edge.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(10))
+            card.paste((235, 235, 230), (0, 0), glow.point(lambda v: int(v * 0.55)))
+            card.paste((245, 245, 240), (0, 0), edge.point(lambda v: int(v * 0.75)))
+        else:
+            card.paste((240, 240, 235), (0, 0), edge.point(lambda v: int(v * 0.85)))
 
     if BACKGROUNDS.get(category):
         # м'яка тінь у правому нижньому куті: тіло плавно темніє і зливається з тлом —
@@ -724,7 +740,7 @@ def make_card(photo: Image.Image, *, category, name, subtitle, city, years, cred
     return out.getvalue()
 
 
-def card_for_person(person, city: str, nocut: bool = False, contour=None, erase=None) -> bytes:
+def card_for_person(person, city: str, nocut: bool = False, contour=None, erase=None, silhouette=None) -> bytes:
     from memorial import parse_date
     raw = requests.get(person.photo, timeout=60).content
     photo = Image.open(io.BytesIO(raw))
@@ -736,4 +752,4 @@ def card_for_person(person, city: str, nocut: bool = False, contour=None, erase=
     dd = parse_date(person.f("Дата загибелі"))
     years = f"{b[0]} — {dd[0]}" if b and dd else ""
     return make_card(photo, category=person.cat, name=person.name, subtitle=subtitle,
-                     city=city, years=years, nocut=nocut, contour=contour, erase=erase)
+                     city=city, years=years, nocut=nocut, contour=contour, erase=erase, silhouette=silhouette)
