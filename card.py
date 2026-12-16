@@ -618,9 +618,9 @@ def make_card(photo: Image.Image, *, category, name, subtitle, city, years, cred
         ramp = Image.new("L", (W, H), 255)      # людина ціла, текст лягає поверх
     pmask = ImageChops.multiply(mask, ramp)
     if silhouette == "glow":
-        # під силуетом – рівне темне тло (рваний папір не просвічує крізь голову), зверху напівпрозора фігура
-        card.paste(BG_BOTTOM, (0, 0), pmask)
-        card.paste(layer, (0, 0), pmask.point(lambda v: int(v * 0.28)))
+        # напівпрозора темна фігура: крізь неї приглушено просвічує тло й папір (Юля 16.12 – «як душа»),
+        # однаково для світлих і темних силуетів, щоб світлий контур був контрастним
+        card.paste((18, 18, 20), (0, 0), pmask.point(lambda v: int(v * 0.6)))
     else:
         card.paste(layer, (0, 0), pmask)
     if silhouette:
