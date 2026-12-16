@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFont
 import bot, card, memorial
 
 people = json.load(open("state/index.json")); people = people.get("people", people)
-V = [("Як зараз", None), ("Світіння", "glow")]
+V = [("Як зараз", None), ("Сірий", "glow_grey"), ("Темний", "glow")]
 T, head = 600, 50
 fnt = ImageFont.truetype(str(Path(card.__file__).parent / "fonts" / "Montserrat-SemiBold.ttf"), 28)
 rows, log = [], []
