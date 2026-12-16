@@ -619,7 +619,7 @@ def make_card(photo: Image.Image, *, category, name, subtitle, city, years, cred
     pmask = ImageChops.multiply(mask, ramp)
     if silhouette == "glow":
         # під силуетом – рівне темне тло (рваний папір не просвічує крізь голову), зверху напівпрозора фігура
-        card.paste(BG_BOTTOM, (0, 0), pmask.point(lambda v: int(v * 0.85)))
+        card.paste(BG_BOTTOM, (0, 0), pmask)
         card.paste(layer, (0, 0), pmask.point(lambda v: int(v * 0.28)))
     else:
         card.paste(layer, (0, 0), pmask)
