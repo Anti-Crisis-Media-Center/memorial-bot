@@ -621,6 +621,10 @@ def make_card(photo: Image.Image, *, category, name, subtitle, city, years, cred
         # напівпрозора темна фігура: крізь неї приглушено просвічує тло й папір (Юля 16.12 – «як душа»),
         # однаково для світлих і темних силуетів, щоб світлий контур був контрастним
         card.paste((18, 18, 20), (0, 0), pmask.point(lambda v: int(v * 0.72)))
+    elif silhouette == "glow_solid":
+        # суцільна сіра фігура (варіант, який Юля обвела 16.12): папір не просвічує,
+        # колір однаковий для світлих і темних силуетів
+        card.paste((84, 84, 82), (0, 0), pmask)
     elif silhouette == "glow_grey":
         # фігура «з паперу»: колір нижнього паперу протягнуто на всю фігуру, без рваного краю
         # і без темного верху голови (Юля 16.12, на прикладі Сліпцова)
@@ -641,7 +645,7 @@ def make_card(photo: Image.Image, *, category, name, subtitle, city, years, cred
                                          min(ox + aw, W) - 11, min(oy + ah, H) - 11), fill=255)
         edge = ImageChops.multiply(edge, inner.filter(ImageFilter.GaussianBlur(6)))
         edge = edge.filter(ImageFilter.GaussianBlur(0.8))
-        if silhouette in ("glow", "glow_grey"):
+        if silhouette in ("glow", "glow_grey", "glow_solid"):
             glow = edge.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(10))
             card.paste((235, 235, 230), (0, 0), glow.point(lambda v: int(v * 0.55)))
             card.paste((245, 245, 240), (0, 0), edge.point(lambda v: int(v * 0.75)))
