@@ -167,13 +167,7 @@ def verify(card):
         return None, f"помилка завантаження: {e}"
     if not person.photo:
         return None, "немає фото"
-    try:   # 16.12 (Юля): силуети замість фото поки пропускаємо, але не відкидаємо назавжди
-        from card import is_silhouette
-        from PIL import Image
-        if is_silhouette(Image.open(io.BytesIO(requests.get(person.photo, timeout=60).content))):
-            return None, "силует замість фото"
-    except Exception as e:
-        log(f"Перевірка силуету не вдалася ({e}) – беру фото як є")
+    # силуети замість фото з 16.12 не пропускаємо – card.py оформлює їх окремо
     if len(person.story) < 2 and sum(len(p) for p in person.story) < 300:
         return None, "закороткий текст"
 

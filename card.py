@@ -761,10 +761,29 @@ def make_card(photo: Image.Image, *, category, name, subtitle, city, years, cred
     return out.getvalue()
 
 
+_SIL_CACHE = {}
+
+
+def photo_is_silhouette(url: str) -> bool:
+    """Чи стоїть на «Меморіалі» замість фото силует-заглушка (результат запам'ятовується)."""
+    if not url:
+        return False
+    if url not in _SIL_CACHE:
+        try:
+            _SIL_CACHE[url] = is_silhouette(Image.open(io.BytesIO(requests.get(url, timeout=60).content)))
+        except Exception:
+            _SIL_CACHE[url] = False
+    return _SIL_CACHE[url]
+
+
 def card_for_person(person, city: str, nocut: bool = False, contour=None, erase=None, silhouette=None) -> bytes:
     from memorial import parse_date
     raw = requests.get(person.photo, timeout=60).content
     photo = Image.open(io.BytesIO(raw))
+    if silhouette is None and photo_is_silhouette(person.photo):
+        # 16.12 (Юля): силует замість фото – фігура кольору паперу на пів тону темніша зі світним контуром;
+        # «Без вирізання» для силуету не має сенсу
+        silhouette, nocut = "glow_grey", False
     if person.cat == "militaries":
         subtitle = ", ".join(person.fields.get("Військовий підрозділ", [])[:1]) or person.occupation
     else:

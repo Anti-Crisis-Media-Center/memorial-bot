@@ -189,6 +189,15 @@ def _build_post(person, region, html_mode=True, network="telegram"):
         if extra:
             lines.append(esc(extra[0].upper() + extra[1:]))
 
+    # 3а. Силует замість фото (16.12, рішення Юлі): пояснення одразу після довідки, перед історією
+    try:
+        from card import photo_is_silhouette
+        if photo_is_silhouette(getattr(person, "photo", "")):
+            lines.append("")
+            lines.append(esc("На платформі пам'яті немає фото – тому на картці силует."))
+    except Exception:
+        pass
+
     # 4. Історія
     lines.append("")
     for p in person.story:
