@@ -632,7 +632,8 @@ def make_card(photo: Image.Image, *, category, name, subtitle, city, years, cred
         region = _np.asarray(card.convert("RGB").crop((int(W * 0.55), int(H * 0.80), int(W * 0.95), int(H * 0.90))))
         paper_col = tuple(int(c) for c in _np.median(region.reshape(-1, 3), axis=0))
         card.paste(paper_col, (0, 0), pmask)
-        card.paste((18, 18, 20), (0, 0), pmask.point(lambda v: int(v * 0.25)))
+        dark = _knob("SIL_PAPER_DARK", 0.42)    # 16.12: Юля попросила на пів тону темніше (було 0.25)
+        card.paste((18, 18, 20), (0, 0), pmask.point(lambda v: int(v * dark)))
     else:
         card.paste(layer, (0, 0), pmask)
     if silhouette:
