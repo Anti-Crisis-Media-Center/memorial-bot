@@ -122,6 +122,19 @@ FACE_H = 0.20
 FACE_CX, FACE_CY = 0.66, 0.47
 
 
+def is_silhouette(photo: Image.Image) -> bool:
+    """Сірий/темний силует-заглушка «Меморіалу» замість фото (16.12: 27 людей зі 1642).
+    Ознаки: детектор не бачить обличчя і майже немає дрібних деталей
+    (у силуетів «деталі» 0,5–3,5, у справжніх фото без знайденого обличчя – понад 12)."""
+    import cv2
+    import numpy as np
+    small = photo.convert("RGB")
+    small.thumbnail((320, 320))
+    g = cv2.cvtColor(np.asarray(small), cv2.COLOR_RGB2GRAY)
+    detail = float(np.abs(cv2.Laplacian(g, cv2.CV_32F)).mean())
+    return detail < 6 and find_face(photo) is None
+
+
 def find_face(photo: Image.Image):
     """Найнадійніше обличчя на фото (детектор YuNet, OpenCV): (x, y, w, h) або None."""
     try:

@@ -167,6 +167,13 @@ def verify(card):
         return None, f"помилка завантаження: {e}"
     if not person.photo:
         return None, "немає фото"
+    try:   # 16.12 (Юля): силуети замість фото поки пропускаємо, але не відкидаємо назавжди
+        from card import is_silhouette
+        from PIL import Image
+        if is_silhouette(Image.open(io.BytesIO(requests.get(person.photo, timeout=60).content))):
+            return None, "силует замість фото"
+    except Exception as e:
+        log(f"Перевірка силуету не вдалася ({e}) – беру фото як є")
     if len(person.story) < 2 and sum(len(p) for p in person.story) < 300:
         return None, "закороткий текст"
 
@@ -220,7 +227,7 @@ def choose(index, published, rejected, day: date, rng: random.Random):
                 log(f"Обрано: {person.name} ({person.cat}, {region_or_reason}) — {reason}")
                 return person, region_or_reason
             log(f"Пропускаю {card['name']}: {region_or_reason}")
-            if "помилка" not in region_or_reason:
+            if "помилка" not in region_or_reason and "силует" not in region_or_reason:
                 rejected.append(card["id"])
     return None, None
 
