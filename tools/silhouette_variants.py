@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFont
 import bot, card, memorial
 
 people = json.load(open("state/index.json")); people = people.get("people", people)
-V = [("Як зараз", None), ("Тонка лінія", "line"), ("Світіння", "glow")]
+V = [("Як зараз", None), ("Світіння", "glow")]
 T, head = 600, 50
 fnt = ImageFont.truetype(str(Path(card.__file__).parent / "fonts" / "Montserrat-SemiBold.ttf"), 28)
 rows, log = [], []
@@ -19,7 +19,7 @@ for pid in [a for a in sys.argv[1:] if a != "sil"]:
     tiles = [Image.open(io.BytesIO(card.card_for_person(p, city, silhouette=s))).convert("RGB").resize((T, T)) for _, s in V]
     rows.append((info["name"], tiles))
     log.append(f"{pid} ok")
-out = Image.new("RGB", (3 * (T + 20) + 20, len(rows) * (T + head + 20) + 20), (245, 245, 245))
+out = Image.new("RGB", (len(V) * (T + 20) + 20, len(rows) * (T + head + 20) + 20), (245, 245, 245))
 d = ImageDraw.Draw(out)
 for r, (name, tiles) in enumerate(rows):
     y = 20 + r * (T + head + 20)

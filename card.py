@@ -618,12 +618,20 @@ def make_card(photo: Image.Image, *, category, name, subtitle, city, years, cred
         ramp = Image.new("L", (W, H), 255)      # людина ціла, текст лягає поверх
     pmask = ImageChops.multiply(mask, ramp)
     if silhouette == "glow":
+        # під силуетом – рівне темне тло (рваний папір не просвічує крізь голову), зверху напівпрозора фігура
+        card.paste(BG_BOTTOM, (0, 0), pmask.point(lambda v: int(v * 0.85)))
         card.paste(layer, (0, 0), pmask.point(lambda v: int(v * 0.28)))
     else:
         card.paste(layer, (0, 0), pmask)
     if silhouette:
         hard = pmask.point(lambda v: 255 if v > 110 else 0)
         edge = ImageChops.subtract(hard.filter(ImageFilter.MaxFilter(5)), hard.filter(ImageFilter.MinFilter(3)))
+        # лінію малюємо лише по обрису людини, не по зрізу фото і не по краю картки
+        inner = Image.new("L", (W, H), 0)
+        aw, ah = alpha.size
+        ImageDraw.Draw(inner).rectangle((max(ox, 0) + 10, max(oy, 0) + 10,
+                                         min(ox + aw, W) - 11, min(oy + ah, H) - 11), fill=255)
+        edge = ImageChops.multiply(edge, inner.filter(ImageFilter.GaussianBlur(6)))
         edge = edge.filter(ImageFilter.GaussianBlur(0.8))
         if silhouette == "glow":
             glow = edge.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(10))
