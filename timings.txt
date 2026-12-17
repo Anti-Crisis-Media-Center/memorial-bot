@@ -1,0 +1,4 @@
+478 start
+  upscale: 11.3 s
+  cut_person: 60.1 s
+478: 76 s
