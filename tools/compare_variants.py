@@ -8,11 +8,11 @@ from PIL import Image, ImageDraw, ImageFont
 import bot, card, memorial
 
 VARIANTS = [
-    ("Зараз", {}),   # з 05.12: Гоман/Ткаченко – колишній «Варіант 2» став типовим
-    ("Варіант 1", {"CARD_FACECAP": "0.46", "CARD_SIDEFADE": "0.4"}),
-    ("Варіант 2", {"CARD_MAXDOWN": "0.62", "CARD_BOTTOMFADE": "0.14", "CARD_SIDEFADE": "0.6"}),
+    ("Зараз", {}),
+    ("Смуга 90 px", {"CARD_SIDEFADE_PX": "90"}),
+    ("Смуга 55 px", {"CARD_SIDEFADE_PX": "55"}),
 ]
-KNOBS = ("CARD_FACECAP", "CARD_SIDEFADE", "CARD_MAXDOWN", "CARD_BOTTOMFADE")
+KNOBS = ("CARD_FACECAP", "CARD_SIDEFADE", "CARD_MAXDOWN", "CARD_BOTTOMFADE", "CARD_SIDEFADE_PX")
 
 # вирізання й покращення фото однакові для всіх варіантів – рахуємо один раз
 def memo(fn):
