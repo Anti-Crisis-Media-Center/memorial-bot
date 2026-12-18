@@ -233,9 +233,26 @@ def review_token():
     return env("MEMORIAL_BOT_TOKEN") or env("TELEGRAM_BOT_TOKEN")
 
 
+def _tg_post(url, **kw):
+    """POST до Telegram з повторними спробами при обриві з'єднання (18.12: «Connection reset by peer»
+    о 6:30 зірвав чернетку). Повторюємо лише обрив/невдале з'єднання, не тайм-аут читання –
+    щоб не надіслати те саме двічі."""
+    import time
+    for attempt in range(4):
+        try:
+            return requests.post(url, **kw)
+        except requests.exceptions.ReadTimeout:
+            raise
+        except requests.exceptions.ConnectionError as e:
+            if attempt == 3:
+                raise
+            log(f"Telegram: обрив з'єднання ({e}), повторюю через {5 * (attempt + 1)} с")
+            time.sleep(5 * (attempt + 1))
+
+
 def tg(method, _token=None, **params):
     token = _token or env("TELEGRAM_BOT_TOKEN")
-    r = requests.post(f"https://api.telegram.org/bot{token}/{method}", json=params, timeout=60)
+    r = _tg_post(f"https://api.telegram.org/bot{token}/{method}", json=params, timeout=60)
     data = r.json()
     if not data.get("ok"):
         raise RuntimeError(f"Telegram {method}: {data}")
@@ -357,7 +374,7 @@ def tg_send(chat_id, text, card_bytes, silent=True, token=None, keyboard=None):
                 log("Прев'ю не вийшло, шлю картку й текст окремо:", e)
     if not long_text:
         data.update(caption=text, parse_mode="HTML")
-    r = requests.post(f"https://api.telegram.org/bot{token}/sendPhoto", data=data,
+    r = _tg_post(f"https://api.telegram.org/bot{token}/sendPhoto", data=data,
                       files={"photo": ("card.jpg", card_bytes, "image/jpeg")}, timeout=120).json()
     new_id = (r.get("parameters") or {}).get("migrate_to_chat_id")
     if not r.get("ok") and new_id:
@@ -367,7 +384,7 @@ def tg_send(chat_id, text, card_bytes, silent=True, token=None, keyboard=None):
         data["chat_id"] = new_id
         if str(new_id) == TEST_GROUP_ID:
             data["message_thread_id"] = TEST_THREAD
-        r = requests.post(f"https://api.telegram.org/bot{token}/sendPhoto", data=data,
+        r = _tg_post(f"https://api.telegram.org/bot{token}/sendPhoto", data=data,
                           files={"photo": ("card.jpg", card_bytes, "image/jpeg")}, timeout=120).json()
     if not r.get("ok"):
         raise RuntimeError(f"Telegram sendPhoto: {r}")
@@ -1180,8 +1197,10 @@ if __name__ == "__main__":
         log("ПОМИЛКА:", e)
         try:
             review_send(f"🚨 «Хвилина мовчання»: збій бота ({str(e)[:300]}).\n"
-                        "Перевір канал @acmc_ua. Якщо допису немає і ще до 10:00 – GitHub → Actions → "
-                        "«Хвилина мовчання» → Run workflow → mode: now → Run workflow.")
+                        "• До 8:30, чернетки ще немає – GitHub → Actions → «Хвилина мовчання» → Run workflow → "
+                        "mode: auto → Run workflow (прийде звичайна чернетка, нічого не публікує).\n"
+                        "• Після 9:00 – перевір канал @acmc_ua. Якщо допису немає і ще до 10:00 – те саме, "
+                        "але mode: now (публікує одразу).")
         except Exception as e2:  # noqa: BLE001
             log("Тривогу не надіслано:", e2)
         raise
