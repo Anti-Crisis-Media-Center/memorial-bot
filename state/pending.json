@@ -45,5 +45,9 @@
  },
  "region": "donetsk",
  "preview_ts": 1797654812,
- "published": false
+ "published": false,
+ "tg_done": true,
+ "tg_msg": {
+  "message_id": 7081
+ }
 }
