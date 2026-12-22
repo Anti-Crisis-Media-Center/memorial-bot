@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "replace — інша людина; nocut — фото без вирізання; skip — не публікувати сьогодні; test — чернетка тобі; now — опублікувати зараз; fbfind — перевірка: чи бачить бот сьогоднішній допис на жовтій (нічого не публікує); draft — чернетка й кнопки до 8:50 без публікації (cron-job.org 7:30); auto — слухає кнопки до 9:00 і публікує (cron-job.org 8:55 і запасний 9:05); index — оновити список"
+        description: "replace — інша людина; nocut — фото без вирізання; skip — не публікувати сьогодні; test — чернетка тобі; now — опублікувати зараз; fbfind — перевірка: чи бачить бот сьогоднішній допис на жовтій (нічого не публікує); draft — чернетка й кнопки до 8:55 без публікації (cron-job.org 7:30); auto — слухає кнопки до 9:00 і публікує (cron-job.org 8:55 і запасний 9:05); index — оновити список"
         type: choice
         options: [replace, nocut, skip, test, buttons, now, auto, draft, index, birthscan, linkpreview, checkchannel, fixpost, fbcheck, fbfind, fbmention, whostarted, fbpreview, fbstats]
         default: test
@@ -37,7 +37,7 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 240   # з 22.12: чернетка 7:30–8:50 (draft), публікація – окремий запуск 8:55 (auto)
+    timeout-minutes: 240   # з 22.12: чернетка 7:30–8:55 (draft), публікація – окремий запуск 8:55 (auto)
     steps:
       - uses: actions/checkout@v4
         with:
