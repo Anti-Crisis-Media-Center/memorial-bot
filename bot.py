@@ -1262,16 +1262,29 @@ def manual_publish_alert(err):
             return
         person = memorial.Person(**p["person"])
         msg = ("⛔ «Хвилина мовчання» сьогодні не вийшла в Telegram (збій бота). "
-               "Хто сьогодні на новинах – опублікуй вручну в @acmc_ua до 10:00: картка й текст – "
-               "в особистих від Меморіал-бота. Після 10:00 – не публікуємо.")
-        try:
+               "Хто сьогодні на новинах – опублікуй вручну в @acmc_ua до 10:00: картка й текст нижче. "
+               "Після 10:00 – не публікуємо.")
+        text = build_post(person, p["region"], html_mode=False)
+        parts = [text[i:i + 4000] for i in range(0, len(text), 4000)]
+        try:   # 22.12 (Юля): картка й текст – одразу в гілку «Меморіал», щоб нікуди не переходити
             tg("sendMessage", _token=review_token(), chat_id=TEST_GROUP_ID, message_thread_id=TEST_THREAD, text=msg)
         except Exception as e3:  # noqa: BLE001
             log("Гілка «Меморіал»: не надіслано", e3)
         card_bytes = make_card(person, p["region"], nocut=p.get("nocut", False),
                                contour=p.get("contour"), erase=p.get("erase"))
-        review_send(msg.replace("в особистих від Меморіал-бота", "нижче"), card_bytes)
-        review_send(build_post(person, p["region"], html_mode=False))
+        try:
+            _tg_post(f"https://api.telegram.org/bot{review_token()}/sendPhoto",
+                     data={"chat_id": TEST_GROUP_ID, "message_thread_id": TEST_THREAD,
+                           "caption": "Картка для ручної публікації"},
+                     files={"photo": ("card.jpg", card_bytes, "image/jpeg")}, timeout=120)
+            for part in parts:
+                tg("sendMessage", _token=review_token(), chat_id=TEST_GROUP_ID, message_thread_id=TEST_THREAD,
+                   text=part, disable_web_page_preview=True)
+        except Exception as e3:  # noqa: BLE001
+            log("Гілка «Меморіал»: картку/текст не надіслано", e3)
+        review_send(msg, card_bytes)          # запас – в особисті Юлі й новинарям
+        for part in parts:
+            review_send(part)
     except Exception as e4:  # noqa: BLE001
         log("Ручна публікація: повідомлення не надіслано", e4, "(первинна помилка:", err, ")")
 
