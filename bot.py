@@ -878,7 +878,20 @@ def listen(until: datetime, catch_up=False):
             offset = fresh[0]["update_id"] if fresh else (old[-1]["update_id"] + 1 if old else None)
             if fresh:
                 log("Натискань, поки бот не слухав:", len(fresh))
+                # 22.12: однакова кнопка від тієї ж людини двічі за перерву – виконуємо один раз
+                seen, dupes = set(), set()
+                for u in fresh:
+                    q = u.get("callback_query")
+                    if q:
+                        key = (q.get("from", {}).get("id"), q.get("data"))
+                        if key in seen:
+                            dupes.add(u["update_id"])
+                        seen.add(key)
+                skip_ids = dupes
+            else:
+                skip_ids = set()
         else:
+            skip_ids = set()
             old = tg("getUpdates", _token=token, offset=-1, timeout=0)
             offset = old[-1]["update_id"] + 1 if old else None
     except Exception as e:
@@ -907,6 +920,9 @@ def listen(until: datetime, catch_up=False):
         report_strangers(updates, allowed)
         for u in updates:
             offset = u["update_id"] + 1
+            if u["update_id"] in skip_ids:
+                log("Повторне натискання з перерви – пропускаю")
+                continue
             m = u.get("message") or {}
             if m.get("web_app_data") and str(m.get("from", {}).get("id")) in allowed:
                 if len(allowed) > 1:
@@ -1025,7 +1041,7 @@ def sync_state(push=False, msg="Оновлення стану"):
 
 
 def auto(draft_only=False):
-    """draft_only (mode `draft`, з 22.12): підготувати чернетку й слухати кнопки до 8:50, не публікувати.
+    """draft_only (mode `draft`, з 22.12): підготувати чернетку й слухати кнопки до 8:55, не публікувати.
     Публікує окремий короткий запуск `auto` о 8:55 (слухає кнопки до 9:00 і публікує) і запасний о 9:05.
     22.12 GitHub забрав сервер довгого запуску 6:30–9:00 саме о 9:00 – допис не вийшов."""
     sync_state()                                  # свіжий стан: можливо, інший запуск уже все зробив
@@ -1063,9 +1079,9 @@ def auto(draft_only=False):
         hc_ping("memorial-draft")       # 5.12: «чернетка є» – до 8:00, а не після публікації (була хибна тривога о 8:00)
 
     if draft_only:
-        stop = now.replace(hour=8, minute=50, second=0, microsecond=0)
+        stop = now.replace(hour=8, minute=55, second=0, microsecond=0)
         if datetime.now(KYIV) < stop:
-            log("Чернетка готова – слухаю кнопки до 8:50, публікує запуск о 8:55")
+            log("Чернетка готова – слухаю кнопки до 8:55, публікує наступний запуск (8:55)")
             listen(stop)
         return
     if pending.get("no_autopublish"):
@@ -1235,6 +1251,31 @@ def main():
         print(__doc__)
 
 
+def manual_publish_alert(err):
+    """22.12: якщо після 9:00 допис у Telegram так і не вийшов (збій запуску о 8:55 / 9:05) –
+    у гілку «Меморіал» Суперчату й новинарям: опублікувати вручну до 10:00 + картка й текст."""
+    try:
+        now = datetime.now(KYIV)
+        p = load(PENDING_FILE, {})
+        if not (9 <= now.hour < 10) or p.get("date") != now.date().isoformat() \
+                or p.get("published") or p.get("tg_done") or p.get("no_autopublish"):
+            return
+        person = memorial.Person(**p["person"])
+        msg = ("⛔ «Хвилина мовчання» сьогодні не вийшла в Telegram (збій бота). "
+               "Хто сьогодні на новинах – опублікуй вручну в @acmc_ua до 10:00: картка й текст – "
+               "в особистих від Меморіал-бота. Після 10:00 – не публікуємо.")
+        try:
+            tg("sendMessage", _token=review_token(), chat_id=TEST_GROUP_ID, message_thread_id=TEST_THREAD, text=msg)
+        except Exception as e3:  # noqa: BLE001
+            log("Гілка «Меморіал»: не надіслано", e3)
+        card_bytes = make_card(person, p["region"], nocut=p.get("nocut", False),
+                               contour=p.get("contour"), erase=p.get("erase"))
+        review_send(msg.replace("в особистих від Меморіал-бота", "нижче"), card_bytes)
+        review_send(build_post(person, p["region"], html_mode=False))
+    except Exception as e4:  # noqa: BLE001
+        log("Ручна публікація: повідомлення не надіслано", e4, "(первинна помилка:", err, ")")
+
+
 if __name__ == "__main__":
     try:
         main()
@@ -1249,4 +1290,5 @@ if __name__ == "__main__":
                         "але mode: now (публікує одразу).")
         except Exception as e2:  # noqa: BLE001
             log("Тривогу не надіслано:", e2)
+        manual_publish_alert(e)
         raise
