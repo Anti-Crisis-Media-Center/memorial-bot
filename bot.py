@@ -853,8 +853,17 @@ def report_strangers(updates, allowed):
             log("Не вдалося повідомити про сторонніх:", e)
 
 
-def listen(until: datetime):
-    """Слухає кнопки під чернеткою до вказаного часу. True — сьогодні вже вирішено."""
+def _upd_date(u):
+    """Час, до якого належить оновлення: для кнопки – час повідомлення-чернетки, для повідомлення – час надсилання."""
+    q = u.get("callback_query") or {}
+    m = q.get("message") or u.get("message") or {}
+    return m.get("date", 0)
+
+
+def listen(until: datetime, catch_up=False):
+    """Слухає кнопки під чернеткою до вказаного часу. True — сьогодні вже вирішено.
+    catch_up (22.12, запуск о 8:55): не пропускати натискання, зроблені, поки бот не слухав
+    (між 8:50 і стартом запуску), – але лише ті, що стосуються сьогоднішніх повідомлень."""
     token = review_token()
     allowed = set(reviewers())
     try:   # хто писав боту, поки він «спав» — повідомляємо Юлі (з 25.11.2026)
@@ -862,8 +871,16 @@ def listen(until: datetime):
     except Exception as e:
         log("Перевірка сторонніх:", e)
     try:   # пропускаємо старі натискання
-        old = tg("getUpdates", _token=token, offset=-1, timeout=0)
-        offset = old[-1]["update_id"] + 1 if old else None
+        if catch_up:
+            cutoff = datetime.now(KYIV).replace(hour=6, minute=0, second=0, microsecond=0).timestamp()
+            old = tg("getUpdates", _token=token, timeout=0)
+            fresh = [u for u in old if _upd_date(u) >= cutoff]
+            offset = fresh[0]["update_id"] if fresh else (old[-1]["update_id"] + 1 if old else None)
+            if fresh:
+                log("Натискань, поки бот не слухав:", len(fresh))
+        else:
+            old = tg("getUpdates", _token=token, offset=-1, timeout=0)
+            offset = old[-1]["update_id"] + 1 if old else None
     except Exception as e:
         log("Кнопки недоступні:", e)
         wait = (until - datetime.now(KYIV)).total_seconds()
@@ -874,6 +891,11 @@ def listen(until: datetime):
     while True:
         left = int((until - datetime.now(KYIV)).total_seconds())
         if left <= 0:
+            if offset is not None:   # підтвердити оброблені натискання, щоб наступний запуск їх не повторив
+                try:
+                    tg("getUpdates", _token=token, offset=offset, timeout=0, limit=1)
+                except Exception:
+                    pass
             return False
         try:
             updates = tg("getUpdates", _token=token, offset=offset, timeout=min(50, left),
@@ -1002,7 +1024,10 @@ def sync_state(push=False, msg="Оновлення стану"):
             log("Не вдалося зберегти стан:", r.stderr.strip()[:300])
 
 
-def auto():
+def auto(draft_only=False):
+    """draft_only (mode `draft`, з 22.12): підготувати чернетку й слухати кнопки до 8:50, не публікувати.
+    Публікує окремий короткий запуск `auto` о 8:55 (слухає кнопки до 9:00 і публікує) і запасний о 9:05.
+    22.12 GitHub забрав сервер довгого запуску 6:30–9:00 саме о 9:00 – допис не вийшов."""
     sync_state()                                  # свіжий стан: можливо, інший запуск уже все зробив
     now = datetime.now(KYIV)
     today = now.date()
@@ -1022,6 +1047,10 @@ def auto():
             prepare(today)
             sync_state(push=True, msg="Чернетка (запізніла)")
             hc_ping("memorial-draft")   # 5.12: сигнал одразу, як чернетка готова, а не після 9:00
+            p = load(PENDING_FILE, {})
+            p["no_autopublish"] = True            # 22.12: запуски о 8:55/9:05 таку чернетку самі не публікують
+            save(PENDING_FILE, p)
+            sync_state(push=True, msg="Чернетка (запізніла, без автопублікації)")
             review_send("⏰ Чернетка підготувалася із запізненням, тому сама не вийде. "
                         "Якщо все добре — натисни «✅ Опублікувати зараз» протягом 40 хв.")
             listen(datetime.now(KYIV) + timedelta(minutes=40))
@@ -1033,9 +1062,18 @@ def auto():
     if pending.get("date") == today.isoformat():
         hc_ping("memorial-draft")       # 5.12: «чернетка є» – до 8:00, а не після публікації (була хибна тривога о 8:00)
 
+    if draft_only:
+        stop = now.replace(hour=8, minute=50, second=0, microsecond=0)
+        if datetime.now(KYIV) < stop:
+            log("Чернетка готова – слухаю кнопки до 8:50, публікує запуск о 8:55")
+            listen(stop)
+        return
+    if pending.get("no_autopublish"):
+        log("Запізніла чернетка – сама не публікується (лише кнопкою «✅ Опублікувати зараз»).")
+        return
     if datetime.now(KYIV) < nine:
         log(f"До 9:00 {int((nine - datetime.now(KYIV)).total_seconds() // 60)} хв — слухаю кнопки")
-        if listen(nine):
+        if listen(nine, catch_up=(now.hour == 8 and now.minute >= 45)):
             return
     # редакторка могла змінити чернетку через GitHub — беремо свіжий стан
     sync_state()
@@ -1139,13 +1177,21 @@ def main():
         os.environ["EXTRA_REVIEWERS"] = ""        # тестова чернетка — лише Юлі, новинарів не турбуємо
         prepare(datetime.now(KYIV).date(), dry_run=True)
     elif mode == "now":
-        # тест: обрати людину й одразу опублікувати в CHANNEL_ID, без очікування 9:00
-        prepare(datetime.now(KYIV).date())
+        # опублікувати одразу. 22.12: якщо є сьогоднішня неопублікована чернетка – саме її
+        # (раніше завжди обиралася нова людина); інакше – обрати людину й опублікувати
+        sync_state()
         pending = load(PENDING_FILE, {})
+        today = datetime.now(KYIV).date().isoformat()
+        if pending.get("date") == today and pending.get("published"):
+            log("Сьогодні вже опубліковано – нічого не роблю.")
+            return
+        if pending.get("date") != today:
+            prepare(datetime.now(KYIV).date())
+            pending = load(PENDING_FILE, {})
         pending["preview_ts"] = int(time.time())
         publish(pending)
-    elif mode == "auto":
-        auto()
+    elif mode in ("auto", "draft"):
+        auto(draft_only=(mode == "draft"))
         # Healthchecks: чернетка є – «memorial-draft»; допис вийшов або редакторка скасувала – «memorial»
         p = load(PENDING_FILE, {})
         if p.get("date") == datetime.now(KYIV).date().isoformat():

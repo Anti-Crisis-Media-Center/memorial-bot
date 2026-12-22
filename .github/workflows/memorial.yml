@@ -12,9 +12,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "replace — інша людина; nocut — фото без вирізання; skip — не публікувати сьогодні; test — чернетка тобі; now — опублікувати зараз; fbfind — перевірка: чи бачить бот сьогоднішній допис на жовтій (нічого не публікує); auto — звичайний режим; index — оновити список"
+        description: "replace — інша людина; nocut — фото без вирізання; skip — не публікувати сьогодні; test — чернетка тобі; now — опублікувати зараз; fbfind — перевірка: чи бачить бот сьогоднішній допис на жовтій (нічого не публікує); draft — чернетка й кнопки до 8:50 без публікації (cron-job.org 7:30); auto — слухає кнопки до 9:00 і публікує (cron-job.org 8:55 і запасний 9:05); index — оновити список"
         type: choice
-        options: [replace, nocut, skip, test, buttons, now, auto, index, birthscan, linkpreview, checkchannel, fixpost, fbcheck, fbfind, fbmention, whostarted, fbpreview, fbstats]
+        options: [replace, nocut, skip, test, buttons, now, auto, draft, index, birthscan, linkpreview, checkchannel, fixpost, fbcheck, fbfind, fbmention, whostarted, fbpreview, fbstats]
         default: test
       category:
         description: "Для тесту: кого взяти (auto — за графіком)"
@@ -37,7 +37,7 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 240   # ранковий запуск слухає кнопки з 6:15 до 9:00
+    timeout-minutes: 240   # з 22.12: чернетка 7:30–8:50 (draft), публікація – окремий запуск 8:55 (auto)
     steps:
       - uses: actions/checkout@v4
         with:
@@ -70,7 +70,7 @@ jobs:
           U2NET_HOME: /home/runner/.u2net
           MESSAGE_ID: ${{ inputs.message_id }}
           FORCE_CATEGORY: ${{ inputs.category != 'auto' && inputs.category || '' }}
-        run: python bot.py ${{ github.event.schedule == '0 18 * * 0' && 'birthscan' || inputs.mode || 'auto' }}
+        run: python bot.py ${{ github.event.schedule == '0 18 * * 0' && 'birthscan' || (github.event_name == 'schedule' && github.event.schedule != '35 6 * * *' && 'draft') || inputs.mode || 'auto' }}
 
       - name: Зберегти стан (хто вже був опублікований)
         if: always()
