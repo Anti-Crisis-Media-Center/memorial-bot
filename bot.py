@@ -259,9 +259,40 @@ def tg(method, _token=None, **params):
     return data["result"]
 
 
+CARD_CACHE_DIR = STATE / "card_cache"   # 29.12 (Юля): готові картки – щоб публікація о 9:00 не малювала
+CARD_CACHE_KEEP = 4                      # картку заново (~1,5 хв); зберігаються разом зі станом
+
+
+def _card_key(person, region, nocut, contour, erase):
+    import hashlib
+    try:
+        card_src = hashlib.sha1(Path(card.__file__).read_bytes()).hexdigest()   # змінився вигляд – малюємо заново
+    except OSError:
+        card_src = ""
+    raw = json.dumps([person.id, person.photo, region, bool(nocut), contour, erase, card_src],
+                     ensure_ascii=False, sort_keys=True, default=str)
+    return hashlib.sha1(raw.encode()).hexdigest()
+
+
 def make_card(person, region, nocut=False, contour=None, erase=None):
-    return card.card_for_person(person, city_line_city(person, region), nocut=nocut, contour=contour,
+    key = _card_key(person, region, nocut, contour, erase)
+    path = CARD_CACHE_DIR / f"{key}.jpg"
+    try:
+        if path.exists():
+            log("Картка – готова, з чернетки")
+            return path.read_bytes()
+    except OSError:
+        pass
+    data = card.card_for_person(person, city_line_city(person, region), nocut=nocut, contour=contour,
                                 erase=erase)
+    try:
+        CARD_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        for old in sorted(CARD_CACHE_DIR.glob("*.jpg"), key=lambda p: p.stat().st_mtime)[:-CARD_CACHE_KEEP]:
+            old.unlink()
+    except OSError as e:
+        log("Картку не збережено:", e)
+    return data
 
 
 CONTOUR_PAGE = "https://anti-crisis-media-center.github.io/memorial-bot/contour.html"
