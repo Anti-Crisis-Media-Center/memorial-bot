@@ -703,5 +703,9 @@
    1010
   ]
  ],
- "nocut": false
+ "nocut": false,
+ "tg_done": true,
+ "tg_msg": {
+  "message_id": 7239
+ }
 }
