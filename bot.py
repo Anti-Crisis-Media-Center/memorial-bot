@@ -320,6 +320,40 @@ TEST_THREAD = "408"                # гілка «Меморіал» (з 25.11.2
 MIGRATED_CHATS = {"-5294316060": TEST_GROUP_ID}   # «Тестування бота-новинаря» → супергрупа (листопад 2026)
 
 
+THREAD_MSGS_FILE = STATE / "thread_msgs.json"   # 30.12 (Юля): повідомлення бота в гілці «Меморіал»
+
+
+def thread_remember(result):
+    """Запам'ятовує повідомлення бота в гілці, щоб наступного дня прибрати."""
+    try:
+        mid = result.get("message_id") if isinstance(result, dict) else None
+        if mid:
+            items = load(THREAD_MSGS_FILE, [])
+            items.append({"id": mid, "date": datetime.now(KYIV).date().isoformat()})
+            save(THREAD_MSGS_FILE, items)
+    except Exception as e:  # noqa: BLE001
+        log("Не запам'ятав повідомлення в гілці:", e)
+
+
+def thread_cleanup():
+    """Видаляє вчорашні (і давніші) повідомлення бота в гілці «Меморіал»: звіти й ⛔.
+    Закріплену інструкцію й повідомлення людей не чіпає – бот видаляє лише свої,
+    і Telegram дозволяє це лише 48 год; старіші просто забуваємо."""
+    today = datetime.now(KYIV).date().isoformat()
+    items = load(THREAD_MSGS_FILE, [])
+    keep = []
+    for it in items:
+        if it.get("date") == today:
+            keep.append(it)
+            continue
+        try:
+            tg("deleteMessage", _token=review_token(), chat_id=TEST_GROUP_ID, message_id=it["id"])
+        except Exception as e:  # noqa: BLE001
+            log("Гілка «Меморіал»: не видалено", it, e)
+    if keep != items:
+        save(THREAD_MSGS_FILE, keep)
+
+
 CARDS_BRANCH = "cards"     # службова гілка з картками для прев'ю; тримаємо лише останні 60 днів
 CARDS_KEEP_DAYS = 60
 
@@ -1037,10 +1071,11 @@ def publish(pending):
             report.append("• Facebook (жовта сторінка): ⚠️ не вийшов до 9:45 – передано новинарям")
     if to_channel:
         try:
-            tg("sendMessage", _token=review_token(), chat_id=TEST_GROUP_ID, message_thread_id=TEST_THREAD,
+            thread_remember(tg("sendMessage", _token=review_token(), chat_id=TEST_GROUP_ID, message_thread_id=TEST_THREAD,
                text=f"✅ «Хвилина мовчання» за {date.fromisoformat(pending['date']).strftime('%d.%m')} вийшла"
                     f" – {person.name}\n" + "\n".join(report),
-               disable_web_page_preview=True, disable_notification=True)
+               disable_web_page_preview=True, disable_notification=True))
+            thread_cleanup()   # 30.12: учорашній звіт і ⛔ прибираємо – у гілці лише інструкція й свіжий звіт
         except Exception as e:
             log("Звіт у гілку «Меморіал» не надіслано:", e)
 
@@ -1298,24 +1333,26 @@ def manual_publish_alert(err):
         text = build_post(person, p["region"], html_mode=False)
         parts = [text[i:i + 4000] for i in range(0, len(text), 4000)]
         try:   # 22.12 (Юля): картка й текст – одразу в гілку «Меморіал», щоб нікуди не переходити
-            tg("sendMessage", _token=review_token(), chat_id=TEST_GROUP_ID, message_thread_id=TEST_THREAD, text=msg)
+            thread_remember(tg("sendMessage", _token=review_token(), chat_id=TEST_GROUP_ID, message_thread_id=TEST_THREAD, text=msg))
         except Exception as e3:  # noqa: BLE001
             log("Гілка «Меморіал»: не надіслано", e3)
         card_bytes = make_card(person, p["region"], nocut=p.get("nocut", False),
                                contour=p.get("contour"), erase=p.get("erase"))
         try:
-            _tg_post(f"https://api.telegram.org/bot{review_token()}/sendPhoto",
-                     data={"chat_id": TEST_GROUP_ID, "message_thread_id": TEST_THREAD,
-                           "caption": "Картка для ручної публікації"},
-                     files={"photo": ("card.jpg", card_bytes, "image/jpeg")}, timeout=120)
+            r = _tg_post(f"https://api.telegram.org/bot{review_token()}/sendPhoto",
+                         data={"chat_id": TEST_GROUP_ID, "message_thread_id": TEST_THREAD,
+                               "caption": "Картка для ручної публікації"},
+                         files={"photo": ("card.jpg", card_bytes, "image/jpeg")}, timeout=120)
+            thread_remember((r.json() or {}).get("result"))
             for part in parts:
-                tg("sendMessage", _token=review_token(), chat_id=TEST_GROUP_ID, message_thread_id=TEST_THREAD,
-                   text=part, disable_web_page_preview=True)
+                thread_remember(tg("sendMessage", _token=review_token(), chat_id=TEST_GROUP_ID,
+                                   message_thread_id=TEST_THREAD, text=part, disable_web_page_preview=True))
         except Exception as e3:  # noqa: BLE001
             log("Гілка «Меморіал»: картку/текст не надіслано", e3)
         review_send(msg, card_bytes)          # запас – в особисті Юлі й новинарям
         for part in parts:
             review_send(part)
+        sync_state(push=True, msg="Гілка «Меморіал»: ⛔ (щоб наступного дня прибрати)")
     except Exception as e4:  # noqa: BLE001
         log("Ручна публікація: повідомлення не надіслано", e4, "(первинна помилка:", err, ")")
 
